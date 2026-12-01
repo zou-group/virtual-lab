@@ -52,3 +52,51 @@ pip install -e .
 ## OpenAI API Key
 
 The Virtual Lab currently uses GPT-5.2 from OpenAI by default. Save your OpenAI API key as the environment variable `OPENAI_API_KEY`. For example, add `export OPENAI_API_KEY=<your_key>` to your `.bashrc` or `.bash_profile`.
+
+
+## OpenAI-compatible local clients
+
+To use an already installed local model through Ollama's
+[OpenAI-compatible API](https://docs.ollama.com/api/openai-compatibility), pass an
+explicit client to `run_meeting`. This does not change the default OpenAI setup.
+For individual meetings, also configure the critic's model; otherwise the
+standard scientific critic still requests its default OpenAI model name.
+
+```python
+from copy import copy
+from pathlib import Path
+from openai import OpenAI
+from virtual_lab.agent import Agent
+from virtual_lab.prompts import SCIENTIFIC_CRITIC
+from virtual_lab.run_meeting import run_meeting
+
+model = "<your-installed-local-model>"
+client = OpenAI(base_url="http://localhost:11434/v1/", api_key="ollama")
+researcher = Agent("Researcher", "Research methods", "Evaluate an idea",
+                   "Propose a cautious research plan", model=model)
+critic = copy(SCIENTIFIC_CRITIC)
+critic.model = model
+run_meeting(
+    meeting_type="individual",
+    agenda="Discuss a research question and identify limitations.",
+    save_dir=Path("local_meeting"),
+    team_member=researcher,
+    critic=critic,
+    client=client,
+    num_rounds=1,
+    pubmed_search=False,
+)
+```
+
+Use a model already available on your local server; this example does not install
+or download one. The placeholder API key above is ignored by a local Ollama
+server. For team meetings, configure each team member and the team lead with
+available model names; the `critic` argument is unused in team meetings.
+
+Only the OpenAI-compatible subset supported by the selected server/model is
+available. Tool support and context limits vary; start without PubMed tools.
+The existing token counter is an OpenAI-oriented estimate, and an unrecognized
+model produces an unknown-cost warning rather than a local cost measurement.
+Local model quality and scientific conclusions are not equivalent to those of
+the default model. This configuration has offline routing checks; an actual
+Ollama meeting has not been validated here.

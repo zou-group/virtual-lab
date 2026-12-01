@@ -47,6 +47,8 @@ def run_meeting(
     temperature: float = CONSISTENT_TEMPERATURE,
     pubmed_search: bool = False,
     return_summary: bool = False,
+    client: OpenAI | None = None,
+    critic: Agent = SCIENTIFIC_CRITIC,
 ) -> str | None:
     """Runs a meeting with a LLM agents.
 
@@ -65,6 +67,8 @@ def run_meeting(
     :param temperature: The sampling temperature.
     :param pubmed_search: Whether to include a PubMed search tool.
     :param return_summary: Whether to return the summary of the meeting.
+    :param client: An OpenAI-compatible client; defaults to a new OpenAI client.
+    :param critic: The critic for individual meetings; ignored for team meetings.
     :return: The summary of the meeting (i.e., the last message) if return_summary is True, else None.
     """
     # Validate meeting type
@@ -80,6 +84,8 @@ def run_meeting(
     elif meeting_type == "individual":
         if team_member is None:
             raise ValueError("Individual meeting requires individual team member")
+        if team_member == critic:
+            raise ValueError("Individual meeting requires separate team member and critic")
         if team_lead is not None or team_members is not None:
             raise ValueError("Individual meeting does not require team lead or team members")
     else:
@@ -89,7 +95,8 @@ def run_meeting(
     start_time = time.time()
 
     # Set up client
-    client = OpenAI()
+    if client is None:
+        client = OpenAI()
 
     # Set up team
     if meeting_type == "team":
@@ -98,7 +105,7 @@ def run_meeting(
         primary_model = team_lead.model
     else:
         assert team_member is not None
-        team = [team_member, SCIENTIFIC_CRITIC]
+        team = [team_member, critic]
         primary_model = team_member.model
 
     # Set up tools
@@ -164,8 +171,8 @@ def run_meeting(
             else:
                 assert team_member is not None
                 # Individual meeting prompts
-                if agent == SCIENTIFIC_CRITIC:
-                    prompt = individual_meeting_critic_prompt(critic=SCIENTIFIC_CRITIC, agent=team_member)
+                if agent == critic:
+                    prompt = individual_meeting_critic_prompt(critic=critic, agent=team_member)
                 else:
                     if round_index == 0:
                         prompt = individual_meeting_start_prompt(
@@ -177,7 +184,7 @@ def run_meeting(
                             contexts=contexts,
                         )
                     else:
-                        prompt = individual_meeting_agent_prompt(critic=SCIENTIFIC_CRITIC, agent=team_member)
+                        prompt = individual_meeting_agent_prompt(critic=critic, agent=team_member)
 
             # Add prompt as user message
             messages.append({"role": "user", "content": prompt})
